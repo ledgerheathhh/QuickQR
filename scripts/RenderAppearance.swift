@@ -58,7 +58,11 @@ var scenes: [Scene] {
         },
         Scene(name: "generator-near-limit", page: "generator") { $0.text = String(repeating: "a", count: 1_850) },
         Scene(name: "copy-success", page: "generator") {
-            $0.showNotice("二维码图片已复制", kind: .success)
+            $0.text = sample
+            waitForGeneration($0)
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            $0.copyImage(to: board)
         },
         Scene(name: "save-failure", page: "generator") {
             $0.showNotice("保存失败：没有权限写入所选位置", kind: .failure)

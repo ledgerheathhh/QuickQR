@@ -7,7 +7,7 @@ private let accent = Color(red: 0.12, green: 0.49, blue: 0.38)
 let contentWidth: CGFloat = 368
 /// Match the generator's measured height so page switching never resizes the popover.
 /// `render-appearance.sh` checks the pair in both appearances.
-private let historyHeight: CGFloat = 492
+private let pageHeight: CGFloat = 492
 
 /// The brand green for text and glyphs. `accent` is tuned for a light surface —
 /// 5.0:1 against white, but only 3.3:1 against the dark window — so the dark
@@ -52,19 +52,6 @@ struct ContentView: View {
     @LocalState private var inputIsFocused = false
 
     private var brand: Color { brandColor(colorScheme) }
-    private var glyph: Color { brandGlyphColor(colorScheme) }
-
-    /// The card is white whenever a code is on screen — a camera needs that
-    /// contrast — but with nothing to show there is no reason to hold a 232 pt
-    /// white slab on a dark window. The placeholder borrows the same 4% surface
-    /// tint the history rows use, so it follows the appearance on its own.
-    private var cardFill: Color {
-        model.result != nil ? .white : Color.primary.opacity(0.04)
-    }
-
-    private var cardBorder: Color {
-        model.result != nil ? Color.black.opacity(0.06) : Color.primary.opacity(0.09)
-    }
 
     var body: some View {
         VStack(spacing: 18) {
@@ -79,17 +66,14 @@ struct ContentView: View {
                     Text("随手输入，扫码即达").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button {
-                    model.showsHistory.toggle()
-                } label: {
-                    Image(systemName: model.showsHistory ? "qrcode" : "clock.arrow.circlepath")
-                        .font(.system(size: 17))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
+                Picker("页面", selection: $model.showsHistory) {
+                    Text("生成").tag(false)
+                    Text("历史").tag(true)
                 }
-                .buttonStyle(InteractionButtonStyle())
-                .help(model.showsHistory ? "返回生成器" : "历史记录")
-                .accessibilityLabel(model.showsHistory ? "返回生成器" : "历史记录")
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 108)
                 Menu {
                     Text("QuickQR 1.2 · 本地生成")
                     Divider()
@@ -111,13 +95,15 @@ struct ContentView: View {
                         model.restore(entry)
                         model.showsHistory = false
                     }
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .offset(x: 28).combined(with: .opacity))
                 } else {
                     generator
-                        .transition(.opacity)
+                        .transition(reduceMotion ? .opacity : .offset(x: -28).combined(with: .opacity))
                 }
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.showsHistory)
+            .frame(height: pageHeight)
+            .clipped()
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.showsHistory)
         }
         .padding(22)
         .frame(width: contentWidth)
@@ -161,8 +147,10 @@ struct ContentView: View {
                                   lineWidth: inputIsFocused ? 1.5 : 1))
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: inputIsFocused)
                 HStack {
-                    Text(inputStatus)
-                        .foregroundStyle(model.text.utf8.count > QRCode.maximumBytes ? Color.red : Color.secondary)
+                    Label(inputStatus, systemImage: model.error != nil ? "exclamationmark.circle" :
+                        model.canExport ? "checkmark.circle.fill" : "pencil")
+                        .foregroundStyle(model.text.utf8.count > QRCode.maximumBytes ? Color.red :
+                            model.canExport ? brand : Color.secondary)
                     Spacer()
                     Text("\(model.text.utf8.count) / 2,000 字节")
                         .foregroundStyle(model.text.utf8.count > QRCode.maximumBytes ? Color.red :
@@ -174,54 +162,22 @@ struct ContentView: View {
                 .help("最多 2,000 个 UTF-8 字节；中文和 emoji 通常占多个字节")
             }
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 16).fill(cardFill)
-                if let result = model.result {
-                    Button(action: model.enlargeQRCode) {
-                        Image(nsImage: result.image)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .padding(10)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!model.canExport)
-                    .help("点击放大二维码，按 Esc 关闭预览")
-                    .accessibilityLabel("放大二维码")
-                } else {
-                    VStack(spacing: 12) {
-                        Image(systemName: model.error == nil ? "qrcode.viewfinder" : "exclamationmark.circle")
-                            .font(.system(size: 49, weight: .ultraLight))
-                            .foregroundStyle(model.error == nil ? glyph : Color.orange)
-                        Text(model.error ?? "你的二维码会出现在这里")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 20)
-                    }
-                }
-            }
-            .frame(width: 232, height: 232)
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(cardBorder))
-            .overlay(alignment: .bottom) {
-                if model.isGenerating {
-                    Text("更新中…")
-                        .font(.system(size: 11))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(8)
-                }
-            }
+            QRCodeCard(model: model)
 
             HStack(spacing: 10) {
                 Button(action: model.copyImage) {
-                    Label(model.imageCopied ? "已复制" : "复制图片", systemImage: model.imageCopied ? "checkmark" : "doc.on.doc")
-                        .contentTransition(.opacity)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
+                    ZStack {
+                        Label(model.imageCopied ? "已复制" : "复制图片", systemImage: model.imageCopied ? "checkmark" : "doc.on.doc")
+                            .id(model.imageCopied)
+                            .transition(reduceMotion ? .opacity : .asymmetric(
+                                insertion: .offset(y: 8).combined(with: .opacity),
+                                removal: .offset(y: -8).combined(with: .opacity)))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 24)
+                    .clipped()
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: model.imageCopied)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.imageCopied)
                 .buttonStyle(.borderedProminent)
                 .tint(accent)
                 .keyboardShortcut("c", modifiers: [.command, .shift])
@@ -246,7 +202,82 @@ struct ContentView: View {
         if count > QRCode.maximumBytes { return "超出 \(count - QRCode.maximumBytes) 字节" }
         if model.isGenerating { return "正在更新二维码…" }
         if count >= 1_800 { return "接近上限，建议放大扫码" }
+        if model.canExport { return "二维码已就绪" }
         return "输入后自动生成"
+    }
+}
+
+private struct QRCodeCard: View {
+    @ObservedObject var model: QRModel
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @LocalState private var isHovered = false
+
+    private var brand: Color { brandColor(colorScheme) }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(model.result != nil ? .white : Color.primary.opacity(0.04))
+            if let result = model.result {
+                Button(action: model.enlargeQRCode) {
+                    Image(nsImage: result.image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(10)
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.canExport)
+                .help("点击放大二维码，按 Esc 关闭预览")
+                .accessibilityLabel("放大二维码")
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: model.error == nil ? "qrcode.viewfinder" : "exclamationmark.circle")
+                        .font(.system(size: 49, weight: .ultraLight))
+                        .foregroundStyle(model.error == nil ? brandGlyphColor(colorScheme) : Color.orange)
+                    Text(model.error ?? "你的二维码会出现在这里")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20)
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(width: 232, height: 232)
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(
+            isHovered && model.canExport ? brand.opacity(0.65) :
+                model.result != nil ? Color.black.opacity(0.06) : Color.primary.opacity(0.09)))
+        .overlay(alignment: .topTrailing) {
+            if isHovered && model.canExport {
+                Label("放大", systemImage: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(brand)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.trailing, 8)
+                    .offset(y: -12)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if model.isGenerating {
+                Text("更新中…")
+                    .font(.system(size: 11))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(8)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.result != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -275,23 +306,29 @@ private struct NoticeView: View {
     }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .contentTransition(.opacity)
-            Text(model.notice?.message ?? defaultMessage).lineLimit(2)
-                .contentTransition(.opacity)
-                .accessibilityElement(children: .combine)
-            if model.notice?.offersUndo == true {
-                Button("撤销", action: model.undoHistoryRemoval)
-                    .buttonStyle(InteractionButtonStyle())
-                    .underline()
-                    .frame(height: 24)
+        ZStack {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                Text(model.notice?.message ?? defaultMessage).lineLimit(2)
+                    .accessibilityElement(children: .combine)
+                if model.notice?.offersUndo == true {
+                    Button("撤销", action: model.undoHistoryRemoval)
+                        .buttonStyle(InteractionButtonStyle())
+                        .underline()
+                        .frame(height: 24)
+                }
             }
+            .id(model.notice?.message)
+            .transition(reduceMotion ? .opacity : .offset(y: 6).combined(with: .opacity))
         }
         .font(.system(size: 11))
         .foregroundStyle(color)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
         .frame(height: 26)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: model.notice?.message)
+        .background(color.opacity(model.notice == nil ? 0 : 0.12), in: RoundedRectangle(cornerRadius: 8))
+        .clipped()
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.notice?.message)
     }
 }
 
@@ -299,6 +336,7 @@ private struct HistoryView: View {
     @ObservedObject var history: QRHistoryStore
     @ObservedObject var model: QRModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onSelect: (QRHistoryEntry) -> Void
 
     var body: some View {
@@ -339,33 +377,38 @@ private struct HistoryView: View {
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.09)))
 
-            if entries.isEmpty {
-                Spacer()
-                VStack(spacing: 12) {
-                    Image(systemName: history.entries.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass")
-                        .font(.system(size: 42, weight: .ultraLight))
-                        .foregroundStyle(brandGlyphColor(colorScheme))
-                    Text(history.entries.isEmpty ? "还没有历史记录" : "没有匹配的历史记录")
-                        .font(.system(size: 13, weight: .medium))
-                    Text(history.entries.isEmpty ? "成功生成的内容会自动保存在这里" : "试试其他文字或链接关键词")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(entries) { entry in
-                            HistoryRow(entry: entry, onSelect: { onSelect(entry) },
-                                       onDelete: { model.removeHistory(entry) })
+            ZStack {
+                if entries.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: history.entries.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass")
+                            .font(.system(size: 42, weight: .ultraLight))
+                            .foregroundStyle(brandGlyphColor(colorScheme))
+                        Text(history.entries.isEmpty ? "还没有历史记录" : "没有匹配的历史记录")
+                            .font(.system(size: 13, weight: .medium))
+                        Text(history.entries.isEmpty ? "成功生成的内容会自动保存在这里" : "试试其他文字或链接关键词")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 8) {
+                            ForEach(entries) { entry in
+                                HistoryRow(entry: entry, onSelect: { onSelect(entry) },
+                                           onDelete: { model.removeHistory(entry) })
+                                    .transition(reduceMotion ? .opacity : .offset(x: -20).combined(with: .opacity))
+                            }
                         }
                     }
+                    .transition(.opacity)
                 }
             }
 
             NoticeView(model: model, defaultMessage: "最多保留 20 条 · 仅存储在本机")
         }
-        .frame(height: historyHeight)
+        .frame(height: pageHeight)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: history.entries.map(\.id))
     }
 }
 
@@ -374,28 +417,36 @@ private struct HistoryRow: View {
     let onSelect: () -> Void
     let onDelete: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @LocalState private var isHovered = false
 
     var body: some View {
         HStack(spacing: 10) {
             Button(action: onSelect) {
-                VStack(alignment: .leading, spacing: 5) {
-                    if let host = entry.linkHost {
-                        Text(host)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        if let host = entry.linkHost {
+                            Text(host)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        Text(entry.text)
+                            .font(.system(size: 12))
+                            .foregroundStyle(entry.linkHost == nil ? Color.primary : Color.secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text(entry.timeLabel)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                     }
-                    Text(entry.text)
-                        .font(.system(size: 12))
-                        .foregroundStyle(entry.linkHost == nil ? Color.primary : Color.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(entry.timeLabel)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("使用")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(brandColor(colorScheme))
+                        .opacity(isHovered ? 1 : 0)
+                        .offset(x: reduceMotion || isHovered ? 0 : -4)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -411,7 +462,10 @@ private struct HistoryRow: View {
             .accessibilityLabel("删除这条记录")
         }
         .padding(11)
-        .background(Color.primary.opacity(isHovered ? 0.09 : 0.045), in: RoundedRectangle(cornerRadius: 10))
+        .background(isHovered ? brandColor(colorScheme).opacity(0.10) : Color.primary.opacity(0.045),
+                    in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(brandColor(colorScheme).opacity(isHovered ? 0.35 : 0)))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
         .onHover { isHovered = $0 }
     }
