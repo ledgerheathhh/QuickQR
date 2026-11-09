@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
+import Vision
 
 enum QRCode {
     static let maximumBytes = 2_000
@@ -12,9 +13,23 @@ enum QRCode {
 
         var errorDescription: String? {
             switch self {
-            case .empty: return "输入文字或链接，即可生成二维码"
-            case .tooLong: return "内容过长，请缩短到 2,000 个 UTF-8 字节以内"
-            case .generation: return "这段内容暂时无法生成二维码，请缩短后重试"
+            case .empty: return "Enter text or a link to make a QR code."
+            case .tooLong: return "Shorten the text to 2,000 UTF-8 bytes or less."
+            case .generation: return "Couldn’t make a QR code. Shorten the text and try again."
+            }
+        }
+    }
+
+    enum DecodeFailure: LocalizedError {
+        case unreadableImage, recognition, noCode, multipleCodes, noText
+
+        var errorDescription: String? {
+            switch self {
+            case .unreadableImage: return "Couldn’t open this image. Choose another one."
+            case .recognition: return "Couldn’t scan this image. Try another one."
+            case .noCode: return "No QR code found. Try a clearer image."
+            case .multipleCodes: return "Multiple QR codes found. Crop the image to one code."
+            case .noText: return "This QR code has no readable text."
             }
         }
     }
@@ -25,6 +40,11 @@ enum QRCode {
         var image: NSImage {
             NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
         }
+    }
+
+    struct Decoded: @unchecked Sendable {
+        let text: String
+        let preview: CGImage
     }
 
     static func generate(_ text: String) throws -> Result {
@@ -62,5 +82,32 @@ enum QRCode {
         let data = Data(text.utf8)
         guard data.count <= maximumBytes else { throw Failure.tooLong }
         return data
+    }
+
+    static func decodeImage(at url: URL) throws -> Decoded {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw DecodeFailure.unreadableImage
+        }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let orientation = (properties?[kCGImagePropertyOrientation] as? UInt32)
+            .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        do {
+            try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+        } catch {
+            throw DecodeFailure.recognition
+        }
+        let codes = request.results ?? []
+        guard let code = codes.first else { throw DecodeFailure.noCode }
+        guard codes.count == 1 else { throw DecodeFailure.multipleCodes }
+        guard let text = code.payloadStringValue, !text.isEmpty else { throw DecodeFailure.noText }
+        guard let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 720
+        ] as CFDictionary) else { throw DecodeFailure.unreadableImage }
+        return Decoded(text: text, preview: preview)
     }
 }

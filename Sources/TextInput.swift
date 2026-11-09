@@ -5,6 +5,7 @@ struct TextInput: NSViewRepresentable {
     @Binding var text: String
     var focusRequest: Int
     @Binding var isFocused: Bool
+    var language: AppLanguage = .english
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text, isFocused: $isFocused) }
 
@@ -27,6 +28,7 @@ struct TextInput: NSViewRepresentable {
         guard let textView = scrollView.documentView as? QRTextView else { return }
         context.coordinator.text = $text
         context.coordinator.isFocused = $isFocused
+        textView.language = language
         // While an input method is composing, `textView.string` carries candidates the
         // binding has never seen, and rewriting it here would discard them — which
         // happens on every SwiftUI update, including the one that publishes a freshly
@@ -38,7 +40,7 @@ struct TextInput: NSViewRepresentable {
             textView.breakUndoCoalescing()
             textView.insertText(text, replacementRange: NSRange(location: 0, length: (textView.string as NSString).length))
             textView.breakUndoCoalescing()
-            textView.undoManager?.setActionName(text.isEmpty ? "清空内容" : "替换内容")
+            textView.undoManager?.setActionName(language.text(text.isEmpty ? "Clear Text" : "Replace Text"))
             context.coordinator.lastReported = text
             textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             textView.scrollRangeToVisible(textView.selectedRange())
@@ -78,6 +80,13 @@ struct TextInput: NSViewRepresentable {
 
 final class QRTextView: NSTextView {
     var onFocusChange: ((Bool) -> Void)?
+    var language: AppLanguage = .english {
+        didSet {
+            guard language != oldValue else { return }
+            setAccessibilityLabel(language.text("QR code content"))
+            needsDisplay = true
+        }
+    }
     private let placeholderStorage = NSTextStorage()
     private let placeholderLayout = NSLayoutManager()
     private let placeholderContainer = NSTextContainer()
@@ -103,7 +112,7 @@ final class QRTextView: NSTextView {
         isHorizontallyResizable = false
         autoresizingMask = .width
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        setAccessibilityLabel("二维码内容")
+        setAccessibilityLabel(language.text("QR code content"))
         placeholderStorage.addLayoutManager(placeholderLayout)
         placeholderLayout.addTextContainer(placeholderContainer)
     }
@@ -126,7 +135,7 @@ final class QRTextView: NSTextView {
         super.draw(dirtyRect)
         guard string.isEmpty, let font, let textContainer else { return }
         placeholderStorage.setAttributedString(NSAttributedString(
-            string: "粘贴链接，或写下想分享的内容…",
+            string: language.text("Paste a link or type something to share…"),
             attributes: [.font: font, .foregroundColor: NSColor.placeholderTextColor]
         ))
         // Use the editor's text geometry so the placeholder shares its first line.

@@ -3,6 +3,21 @@ import XCTest
 
 final class QRModelTests: XCTestCase {
     @MainActor
+    func testLanguageDefaultsToEnglishAndRemembersSelection() {
+        let suite = "quickqr.language-tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let history = QRHistoryStore(defaults: defaults)
+        let model = QRModel(history: history, languageDefaults: defaults)
+        XCTAssertEqual(model.language, .english)
+        XCTAssertEqual(model.language.text("Choose Image"), "Choose Image")
+        model.language = .simplifiedChinese
+        XCTAssertEqual(model.language.text("Choose Image"), "选择图片")
+        XCTAssertEqual(model.language.text("Over limit by %lld B", 3), "超出 3 字节")
+        XCTAssertEqual(QRModel(history: history, languageDefaults: defaults).language, .simplifiedChinese)
+    }
+
+    @MainActor
     func testCopyRecordsImmediatelyAndCannotExportPreviousInput() async throws {
         let (model, defaults, suite) = makeModel()
         defer { model.clear(); defaults.removePersistentDomain(forName: suite) }

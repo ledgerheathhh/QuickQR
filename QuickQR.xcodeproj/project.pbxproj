@@ -21,6 +21,10 @@
 		A1000000000000000000001C /* QRModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* QRModel.swift */; };
 		A1000000000000000000001D /* QRModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* QRModel.swift */; };
 		A1000000000000000000001E /* QRModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* QRModelTests.swift */; };
+		A10000000000000000000061 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000060 /* AppLanguage.swift */; };
+		A10000000000000000000062 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000060 /* AppLanguage.swift */; };
+		A10000000000000000000065 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000063 /* Localizable.strings */; };
+		A10000000000000000000066 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000063 /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +41,8 @@
 		A1000000000000000000000B /* HistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryTests.swift; sourceTree = "<group>"; };
 		A1000000000000000000000C /* QRModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRModel.swift; sourceTree = "<group>"; };
 		A1000000000000000000000D /* QRModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRModelTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000060 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		A10000000000000000000064 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -76,6 +82,7 @@
 				A1000000000000000000000A /* History.swift */,
 				A10000000000000000000002 /* QRCode.swift */,
 				A10000000000000000000008 /* TextInput.swift */,
+				A10000000000000000000060 /* AppLanguage.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -104,6 +111,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000005 /* AppIcon.icns */,
+				A10000000000000000000063 /* Localizable.strings */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -161,6 +169,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = A10000000000000000000030;
 			productRefGroup = A10000000000000000000032 /* Products */;
@@ -179,6 +188,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000013 /* AppIcon.icns in Resources */,
+				A10000000000000000000065 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,6 +196,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000066 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -201,6 +212,7 @@
 				A10000000000000000000019 /* History.swift in Sources */,
 				A10000000000000000000012 /* QRCode.swift in Sources */,
 				A10000000000000000000016 /* TextInput.swift in Sources */,
+				A10000000000000000000061 /* AppLanguage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -216,10 +228,22 @@
 				A10000000000000000000014 /* QRCodeTests.swift in Sources */,
 				A10000000000000000000017 /* TextInput.swift in Sources */,
 				A10000000000000000000018 /* TextInputTests.swift in Sources */,
+				A10000000000000000000062 /* AppLanguage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		A10000000000000000000063 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A10000000000000000000064 /* zh-Hans */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		A10000000000000000000041 /* Debug */ = {

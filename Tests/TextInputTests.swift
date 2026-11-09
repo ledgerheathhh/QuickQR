@@ -11,7 +11,7 @@ final class TextInputTests: XCTestCase {
             textView.frame = NSRect(x: 0, y: 0, width: width, height: 96)
             let placeholder = try pixels(of: textView)
             XCTAssertTrue(placeholder.contains { $0 != 0 }, "Placeholder must actually be drawn")
-            textView.string = "粘贴链接，或写下想分享的内容…"
+            textView.string = "Paste a link or type something to share…"
             textView.textColor = .placeholderTextColor
             let enteredText = try pixels(of: textView)
             XCTAssertEqual(placeholder, enteredText, "Placeholder must match native text layout at width \(width)")

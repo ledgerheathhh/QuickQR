@@ -6,7 +6,7 @@ private let accent = Color(red: 0.12, green: 0.49, blue: 0.38)
 /// measures the views at exactly the width the app lays them out at.
 let contentWidth: CGFloat = 368
 /// Match the generator's measured height so page switching never resizes the popover.
-/// `render-appearance.sh` checks the pair in both appearances.
+/// `render-appearance.sh` checks all pages in both appearances.
 private let pageHeight: CGFloat = 492
 
 /// The brand green for text and glyphs. `accent` is tuned for a light surface —
@@ -52,32 +52,49 @@ struct ContentView: View {
     @LocalState private var inputIsFocused = false
 
     private var brand: Color { brandColor(colorScheme) }
+    private var language: AppLanguage { model.language }
 
     var body: some View {
         VStack(spacing: 18) {
-            HStack(spacing: 11) {
+            HStack(spacing: 8) {
                 Image(systemName: "qrcode")
                     .font(.system(size: 23, weight: .semibold))
                     .foregroundStyle(brand)
                     .frame(width: 44, height: 44)
                     .background(brand.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("QuickQR").font(.system(size: 19, weight: .semibold))
-                    Text("随手输入，扫码即达").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("QuickQR")
+                        .font(.system(size: 19, weight: .semibold))
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(language.text("QR Tools")).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Picker("页面", selection: $model.showsHistory) {
-                    Text("生成").tag(false)
-                    Text("历史").tag(true)
+                Spacer(minLength: 0)
+                Picker(language.text("Page"), selection: $model.page) {
+                    Text(language.text("Make")).tag(QRModel.Page.generator)
+                    Text(language.text("Scan")).tag(QRModel.Page.decoder)
+                    Text(language.text("History")).tag(QRModel.Page.history)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 108)
+                .frame(width: 146)
                 Menu {
-                    Text("QuickQR 1.2 · 本地生成")
+                    Text("QuickQR 1.2")
+                    Menu(language.text("Language")) {
+                        ForEach(AppLanguage.allCases, id: \.self) { option in
+                            Button {
+                                model.language = option
+                            } label: {
+                                if language == option {
+                                    Label(option.name, systemImage: "checkmark")
+                                } else {
+                                    Text(option.name)
+                                }
+                            }
+                        }
+                    }
                     Divider()
-                    Button("退出 QuickQR", action: { NSApp.terminate(nil) }).keyboardShortcut("q")
+                    Button(language.text("Quit QuickQR"), action: { NSApp.terminate(nil) }).keyboardShortcut("q")
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(.secondary)
                         .frame(width: 24, height: 24)
@@ -85,34 +102,38 @@ struct ContentView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("更多选项")
-                .accessibilityLabel("更多选项")
+                .help(language.text("More options"))
+                .accessibilityLabel(language.text("More options"))
             }
 
             ZStack {
-                if model.showsHistory {
+                switch model.page {
+                case .history:
                     HistoryView(history: model.history, model: model) { entry in
                         model.restore(entry)
-                        model.showsHistory = false
+                        model.page = .generator
                     }
                     .transition(reduceMotion ? .opacity : .offset(x: 28).combined(with: .opacity))
-                } else {
+                case .decoder:
+                    DecoderView(model: model)
+                        .transition(.opacity)
+                case .generator:
                     generator
                         .transition(reduceMotion ? .opacity : .offset(x: -28).combined(with: .opacity))
                 }
             }
             .frame(height: pageHeight)
             .clipped()
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.showsHistory)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.page)
         }
         .padding(22)
         .frame(width: contentWidth)
         .background(Color(nsColor: .windowBackgroundColor))
-        .alert("清空所有历史记录？", isPresented: $model.confirmsHistoryClear) {
-            Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive, action: model.clearHistory)
+        .alert(language.text("Clear all history?"), isPresented: $model.confirmsHistoryClear) {
+            Button(language.text("Cancel"), role: .cancel) {}
+            Button(language.text("Clear"), role: .destructive, action: model.clearHistory)
         } message: {
-            Text("将删除本机保存的全部历史记录，此操作无法撤销。")
+            Text(language.text("This permanently deletes all history on this Mac."))
         }
     }
 
@@ -120,26 +141,27 @@ struct ContentView: View {
         VStack(spacing: 18) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
-                    Text("文字或链接").font(.system(size: 12, weight: .medium))
+                    Text(language.text("Text or link")).font(.system(size: 12, weight: .medium))
                     Spacer()
                     Button(action: model.paste) {
-                        Label(model.text.isEmpty ? "粘贴" : "粘贴并替换", systemImage: "doc.on.clipboard")
+                        Label(model.text.isEmpty ? language.text("Paste") : language.text("Paste & Replace"), systemImage: "doc.on.clipboard")
                             .frame(height: 24)
                     }
                     .buttonStyle(InteractionButtonStyle())
                     .foregroundStyle(brand)
                     .font(.system(size: 11, weight: .medium))
-                    .help(model.text.isEmpty ? "粘贴剪贴板文字" : "替换全部内容，可按 ⌘Z 撤销")
+                    .help(model.text.isEmpty ? language.text("Paste text from the clipboard") : language.text("Replace all text. Press ⌘Z to undo."))
                     Button(action: model.clear) {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(InteractionButtonStyle())
                     .disabled(model.text.isEmpty)
-                    .help("清空内容，可按 ⌘Z 撤销")
-                    .accessibilityLabel("清空内容")
+                    .help(language.text("Clear the text. Press ⌘Z to undo."))
+                    .accessibilityLabel(language.text("Clear Text"))
                 }
-                TextInput(text: $model.text, focusRequest: model.inputFocusRequest, isFocused: $inputIsFocused)
+                TextInput(text: $model.text, focusRequest: model.inputFocusRequest, isFocused: $inputIsFocused,
+                          language: language)
                 .frame(height: 96)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10)
@@ -152,14 +174,14 @@ struct ContentView: View {
                         .foregroundStyle(model.text.utf8.count > QRCode.maximumBytes ? Color.red :
                             model.canExport ? brand : Color.secondary)
                     Spacer()
-                    Text("\(model.text.utf8.count) / 2,000 字节")
+                    Text(language.text("%lld / 2,000 bytes", model.text.utf8.count))
                         .foregroundStyle(model.text.utf8.count > QRCode.maximumBytes ? Color.red :
                             model.text.utf8.count >= 1_800 ? Color.orange : Color.secondary)
                         .monospacedDigit()
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-                .help("最多 2,000 个 UTF-8 字节；中文和 emoji 通常占多个字节")
+                .help(language.text("Up to 2,000 UTF-8 bytes. Some characters use multiple bytes."))
             }
 
             QRCodeCard(model: model)
@@ -167,7 +189,7 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 Button(action: model.copyImage) {
                     ZStack {
-                        Label(model.imageCopied ? "已复制" : "复制图片", systemImage: model.imageCopied ? "checkmark" : "doc.on.doc")
+                        Label(model.imageCopied ? language.text("Copied") : language.text("Copy Image"), systemImage: model.imageCopied ? "checkmark" : "doc.on.doc")
                             .id(model.imageCopied)
                             .transition(reduceMotion ? .opacity : .asymmetric(
                                 insertion: .offset(y: 8).combined(with: .opacity),
@@ -182,7 +204,7 @@ struct ContentView: View {
                 .tint(accent)
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 Button(action: model.saveImage) {
-                    Label("保存 PNG", systemImage: "square.and.arrow.down")
+                    Label(language.text("Save PNG"), systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity)
                         .frame(height: 24)
                 }
@@ -192,18 +214,108 @@ struct ContentView: View {
             .controlSize(.large)
             .disabled(!model.canExport)
 
-            NoticeView(model: model, defaultMessage: "离线生成 · 内容不会上传")
+            NoticeView(model: model, defaultMessage: "Generated offline")
         }
         .onAppear { model.inputFocusRequest += 1 }
     }
 
     private var inputStatus: String {
         let count = model.text.utf8.count
-        if count > QRCode.maximumBytes { return "超出 \(count - QRCode.maximumBytes) 字节" }
-        if model.isGenerating { return "正在更新二维码…" }
-        if count >= 1_800 { return "接近上限，建议放大扫码" }
-        if model.canExport { return "二维码已就绪" }
-        return "输入后自动生成"
+        if count > QRCode.maximumBytes { return language.text("Over limit by %lld B", count - QRCode.maximumBytes) }
+        if model.isGenerating { return language.text("Updating QR code…") }
+        if count >= 1_800 { return language.text("Near limit. Enlarge to scan.") }
+        if model.canExport { return language.text("QR code ready") }
+        return language.text("Generates as you type")
+    }
+}
+
+private struct DecoderView: View {
+    @ObservedObject var model: QRModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var decoded: QRCode.Decoded? {
+        if case let .success(result) = model.decoding { return result }
+        return nil
+    }
+
+    var body: some View {
+        let language = model.language
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(language.text("Source Image")).font(.system(size: 12, weight: .medium))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.04))
+                    switch model.decoding {
+                    case .idle:
+                        VStack(spacing: 10) {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(.system(size: 37, weight: .light))
+                                .foregroundStyle(brandGlyphColor(colorScheme))
+                                .accessibilityHidden(true)
+                            Text(language.text("Choose an image with a QR code"))
+                                .foregroundStyle(.secondary)
+                        }
+                    case .reading:
+                        ProgressView(language.text("Scanning…"))
+                    case .failure(let message):
+                        Label(language.text(message), systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(18)
+                    case .success(let result):
+                        Image(result.preview, scale: 1, label: Text(language.text("Imported QR code image")))
+                            .resizable()
+                            .scaledToFit()
+                            .padding(10)
+                    }
+                }
+                .frame(height: 184)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(language.text("Decoded Text")).font(.system(size: 12, weight: .medium))
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .textBackgroundColor))
+                    if let decoded {
+                        ScrollView {
+                            Text(verbatim: decoded.text)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                        }
+                    } else {
+                        Text(language.text("Decoded text will appear here"))
+                            .foregroundStyle(.secondary)
+                            .padding(12)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.09)))
+            }
+
+            HStack(spacing: 10) {
+                Button(action: model.chooseImageToDecode) {
+                    Label(language.text(decoded == nil ? "Choose Image" : "Choose Another"), systemImage: "photo")
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+                .disabled(model.isDecoding)
+                Button(action: model.copyDecodedText) {
+                    Label(language.text("Copy Text"), systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                }
+                .buttonStyle(.bordered)
+                .disabled(decoded == nil)
+            }
+            .controlSize(.large)
+
+            NoticeView(model: model, defaultMessage: "Scanned offline")
+        }
+        .font(.system(size: 13))
+        .frame(height: pageHeight)
     }
 }
 
@@ -216,6 +328,7 @@ private struct QRCodeCard: View {
     private var brand: Color { brandColor(colorScheme) }
 
     var body: some View {
+        let language = model.language
         ZStack {
             RoundedRectangle(cornerRadius: 16)
                 .fill(model.result != nil ? .white : Color.primary.opacity(0.04))
@@ -229,15 +342,15 @@ private struct QRCodeCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.canExport)
-                .help("点击放大二维码，按 Esc 关闭预览")
-                .accessibilityLabel("放大二维码")
+                .help(language.text("Enlarge the QR code. Press Esc to close."))
+                .accessibilityLabel(language.text("Enlarge QR code"))
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
             } else {
                 VStack(spacing: 12) {
                     Image(systemName: model.error == nil ? "qrcode.viewfinder" : "exclamationmark.circle")
                         .font(.system(size: 49, weight: .ultraLight))
                         .foregroundStyle(model.error == nil ? brandGlyphColor(colorScheme) : Color.orange)
-                    Text(model.error ?? "你的二维码会出现在这里")
+                    Text(language.text(model.error ?? "Your QR code will appear here"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -252,7 +365,7 @@ private struct QRCodeCard: View {
                 model.result != nil ? Color.black.opacity(0.06) : Color.primary.opacity(0.09)))
         .overlay(alignment: .topTrailing) {
             if isHovered && model.canExport {
-                Label("放大", systemImage: "arrow.up.left.and.arrow.down.right")
+                Label(language.text("Enlarge"), systemImage: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(brand)
                     .padding(.horizontal, 8)
@@ -267,7 +380,7 @@ private struct QRCodeCard: View {
         }
         .overlay(alignment: .bottom) {
             if model.isGenerating {
-                Text("更新中…")
+                Text(language.text("Updating…"))
                     .font(.system(size: 11))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -306,13 +419,14 @@ private struct NoticeView: View {
     }
 
     var body: some View {
+        let language = model.language
         ZStack {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                Text(model.notice?.message ?? defaultMessage).lineLimit(2)
+                Text(message).lineLimit(2)
                     .accessibilityElement(children: .combine)
                 if model.notice?.offersUndo == true {
-                    Button("撤销", action: model.undoHistoryRemoval)
+                    Button(language.text("Undo"), action: model.undoHistoryRemoval)
                         .buttonStyle(InteractionButtonStyle())
                         .underline()
                         .frame(height: 24)
@@ -330,6 +444,12 @@ private struct NoticeView: View {
         .clipped()
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.notice?.message)
     }
+
+    private var message: String {
+        guard let notice = model.notice else { return model.language.text(defaultMessage) }
+        if let detail = notice.detail { return model.language.text(notice.message, detail) }
+        return model.language.text(notice.message)
+    }
 }
 
 private struct HistoryView: View {
@@ -340,13 +460,14 @@ private struct HistoryView: View {
     let onSelect: (QRHistoryEntry) -> Void
 
     var body: some View {
+        let language = model.language
         let entries = history.entries(matching: model.historySearchText)
         VStack(spacing: 12) {
             HStack {
-                Text("历史记录")
+                Text(language.text("History records"))
                     .font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Button("清空", role: .destructive) { model.confirmsHistoryClear = true }
+                Button(language.text("Clear"), role: .destructive) { model.confirmsHistoryClear = true }
                     .buttonStyle(InteractionButtonStyle())
                     .foregroundStyle(history.entries.isEmpty ? Color.secondary : Color.red)
                     .disabled(history.entries.isEmpty)
@@ -356,9 +477,9 @@ private struct HistoryView: View {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("搜索文字或链接", text: $model.historySearchText)
+                TextField(language.text("Search text or links"), text: $model.historySearchText)
                     .textFieldStyle(.plain)
-                    .accessibilityLabel("搜索历史记录")
+                    .accessibilityLabel(language.text("Search history"))
                 if !model.historySearchText.isEmpty {
                     Button { model.historySearchText = "" } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -366,8 +487,8 @@ private struct HistoryView: View {
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(InteractionButtonStyle())
-                    .help("清除搜索")
-                    .accessibilityLabel("清除搜索")
+                    .help(language.text("Clear search"))
+                    .accessibilityLabel(language.text("Clear search"))
                 }
             }
             .font(.system(size: 12))
@@ -383,9 +504,9 @@ private struct HistoryView: View {
                         Image(systemName: history.entries.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass")
                             .font(.system(size: 42, weight: .ultraLight))
                             .foregroundStyle(brandGlyphColor(colorScheme))
-                        Text(history.entries.isEmpty ? "还没有历史记录" : "没有匹配的历史记录")
+                        Text(history.entries.isEmpty ? language.text("No history yet") : language.text("No matches"))
                             .font(.system(size: 13, weight: .medium))
-                        Text(history.entries.isEmpty ? "成功生成的内容会自动保存在这里" : "试试其他文字或链接关键词")
+                        Text(history.entries.isEmpty ? language.text("Generated codes appear here") : language.text("Try another word or link"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -395,7 +516,7 @@ private struct HistoryView: View {
                     ScrollView {
                         LazyVStack(spacing: 8) {
                             ForEach(entries) { entry in
-                                HistoryRow(entry: entry, onSelect: { onSelect(entry) },
+                                HistoryRow(entry: entry, language: language, onSelect: { onSelect(entry) },
                                            onDelete: { model.removeHistory(entry) })
                                     .transition(reduceMotion ? .opacity : .offset(x: -20).combined(with: .opacity))
                             }
@@ -405,7 +526,7 @@ private struct HistoryView: View {
                 }
             }
 
-            NoticeView(model: model, defaultMessage: "最多保留 20 条 · 仅存储在本机")
+            NoticeView(model: model, defaultMessage: "Up to 20 items stored on this Mac")
         }
         .frame(height: pageHeight)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: history.entries.map(\.id))
@@ -414,6 +535,7 @@ private struct HistoryView: View {
 
 private struct HistoryRow: View {
     let entry: QRHistoryEntry
+    let language: AppLanguage
     let onSelect: () -> Void
     let onDelete: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -441,7 +563,7 @@ private struct HistoryRow: View {
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("使用")
+                    Text(language.text("Use"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(brandColor(colorScheme))
                         .opacity(isHovered ? 1 : 0)
@@ -458,8 +580,8 @@ private struct HistoryRow: View {
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(InteractionButtonStyle())
-            .help("删除这条记录")
-            .accessibilityLabel("删除这条记录")
+            .help(language.text("Delete this item"))
+            .accessibilityLabel(language.text("Delete this item"))
         }
         .padding(11)
         .background(isHovered ? brandColor(colorScheme).opacity(0.10) : Color.primary.opacity(0.045),
@@ -476,22 +598,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private let model = QRModel()
+    private var language: AppLanguage { model.language }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        installEditingMenu()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "qrcode", accessibilityDescription: "QuickQR：生成二维码")
-            button.image?.isTemplate = true
-            button.toolTip = "QuickQR · 二维码生成器"
             button.target = self
             button.action = #selector(togglePopover)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
+        updateNativeLanguage()
+        model.languageDidChange = { [weak self] in self?.updateNativeLanguage() }
         popover.behavior = .transient
         model.restorePopover = { [weak self] in
-            // Only while this app still owns the screen. `begin` presents the save
+            // Only while this app still owns the screen. `begin` presents the file
             // panel as a modeless window, so the user may have moved on to another
             // app by the time it closes — reopening the popover would steal focus.
             guard let self, NSApp.isActive else { return }
@@ -507,21 +628,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showInitialPopoverWhenReady()
     }
 
+    private func updateNativeLanguage() {
+        installEditingMenu()
+        if let button = item.button {
+            button.image = NSImage(systemSymbolName: "qrcode",
+                                   accessibilityDescription: language.text("QuickQR: Make and scan QR codes"))
+            button.image?.isTemplate = true
+            button.toolTip = language.text("QuickQR · Make and scan QR codes")
+        }
+    }
+
     private func installEditingMenu() {
         let menu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "退出 QuickQR", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appMenu.addItem(withTitle: "关闭预览", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: language.text("Quit QuickQR"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: language.text("Close Preview"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         appItem.submenu = appMenu
         menu.addItem(appItem)
         let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "编辑")
+        let editMenu = NSMenu(title: language.text("Edit"))
         for (title, action, key) in [
-            ("撤销", "undo:", "z"), ("剪切", "cut:", "x"),
-            ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")
+            ("Undo", "undo:", "z"), ("Cut", "cut:", "x"),
+            ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")
         ] {
-            editMenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
+            editMenu.addItem(withTitle: language.text(title), action: Selector(action), keyEquivalent: key)
         }
         editItem.submenu = editMenu
         menu.addItem(editItem)
@@ -556,10 +687,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// menu stops calling its action altogether.
     private func presentContextMenu() {
         let menu = NSMenu()
-        menu.addItem(withTitle: "打开 QuickQR", action: #selector(openPopover), keyEquivalent: "")
+        menu.addItem(withTitle: language.text("Open QuickQR"), action: #selector(openPopover), keyEquivalent: "")
             .target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出 QuickQR", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: language.text("Quit QuickQR"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         item.button?.performClick(nil)
         item.menu = nil

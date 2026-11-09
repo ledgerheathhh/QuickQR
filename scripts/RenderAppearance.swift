@@ -35,7 +35,7 @@ let sample = "https://example.com/你好?from=轻码"
 /// One popover state to capture.
 struct Scene {
     let name: String
-    /// The popover page this scene shows. Both pages have to report the same height,
+    /// The popover page this scene shows. All pages have to report the same height,
     /// or the popover resizes when the header button toggles between them.
     let page: String
     var waitsForGeneration = true
@@ -44,7 +44,7 @@ struct Scene {
 
 /// Built on the main actor, because every scene configures a `QRModel`.
 @MainActor
-var scenes: [Scene] {
+func scenes(qrImageURL: URL) -> [Scene] {
     [
         Scene(name: "generator-empty", page: "generator") { _ in },
         Scene(name: "generator-code", page: "generator") { $0.text = sample },
@@ -65,34 +65,43 @@ var scenes: [Scene] {
             $0.copyImage(to: board)
         },
         Scene(name: "save-failure", page: "generator") {
-            $0.showNotice("保存失败：没有权限写入所选位置", kind: .failure)
+            $0.showNotice("Couldn’t save: %@", kind: .failure, detail: "Permission denied")
         },
         Scene(name: "paste-warning", page: "generator") {
-            $0.showNotice("剪贴板中没有可用的文字", kind: .warning)
+            $0.showNotice("No text on the clipboard", kind: .warning)
         },
-        Scene(name: "history-empty", page: "history") { $0.showsHistory = true },
+        Scene(name: "decoder-empty", page: "decoder") { $0.page = .decoder },
+        Scene(name: "decoder-result", page: "decoder") {
+            $0.page = .decoder
+            $0.decodeImage(at: qrImageURL)
+        },
+        Scene(name: "decoder-failure", page: "decoder") {
+            $0.page = .decoder
+            $0.decodeImage(at: qrImageURL.appendingPathExtension("missing"))
+        },
+        Scene(name: "history-empty", page: "history") { $0.page = .history },
         Scene(name: "history-filled", page: "history") {
             $0.history.record(sample)
             $0.history.record("QuickQR 本地生成，内容不会上传")
             $0.history.record("https://developer.apple.com/documentation/appkit")
-            $0.showsHistory = true
+            $0.page = .history
         },
         Scene(name: "history-deleted", page: "history") {
             $0.history.record(sample)
             $0.removeHistory($0.history.entries[0])
-            $0.showsHistory = true
+            $0.page = .history
         },
         Scene(name: "history-search", page: "history") {
             $0.history.record(sample)
             $0.history.record("QuickQR 本地生成，内容不会上传")
             $0.history.record("https://developer.apple.com/documentation/appkit")
             $0.historySearchText = "EXAMPLE"
-            $0.showsHistory = true
+            $0.page = .history
         },
         Scene(name: "history-no-results", page: "history") {
             $0.history.record(sample)
             $0.historySearchText = "不存在的内容"
-            $0.showsHistory = true
+            $0.page = .history
         }
     ]
 }
@@ -101,13 +110,26 @@ let appearances: [(label: String, name: NSAppearance.Name)] = [("light", .aqua),
 
 /// Draws one scene and returns the size the popover would take for it.
 @MainActor
-func render(_ scene: Scene, appearanceName: NSAppearance.Name, to url: URL) -> NSSize? {
+func render(_ scene: Scene, language: AppLanguage, appearanceName: NSAppearance.Name, to url: URL) -> NSSize? {
     defaults.removePersistentDomain(forName: defaultsSuite)
-    let model = QRModel(history: QRHistoryStore(defaults: defaults, storageKey: "history", limit: 20))
+    let model = QRModel(history: QRHistoryStore(defaults: defaults), languageDefaults: defaults)
+    model.language = language
     scene.configure(model)
     if scene.waitsForGeneration { waitForGeneration(model) }
     if scene.name == "generator-code" || scene.name == "generator-near-limit" {
         guard model.canExport else { return nil }
+    }
+    if scene.page == "decoder" {
+        let deadline = Date(timeIntervalSinceNow: 3)
+        while model.isDecoding && Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        if scene.name == "decoder-result" {
+            guard case .success = model.decoding else { return nil }
+        }
+        if scene.name == "decoder-failure" {
+            guard case .failure = model.decoding else { return nil }
+        }
     }
 
     // Measure and draw through a hosting controller, because that is what the app
@@ -152,20 +174,30 @@ func waitForGeneration(_ model: QRModel) {
 
 @MainActor
 func run() -> Int32 {
+    let qrImageURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+    defer { try? FileManager.default.removeItem(at: qrImageURL) }
+    do {
+        try QRCode.generate(sample + "\n\nLine two · 第二行 👋").png.write(to: qrImageURL)
+    } catch {
+        print("Could not create the QR image fixture: \(error)")
+        return 1
+    }
     var sizes: [String: NSSize] = [:]
     var failures: [String] = []
     var rows: [(scene: String, label: String, size: NSSize)] = []
 
-    for scene in scenes {
-        for (label, appearanceName) in appearances {
-            let file = "\(scene.name)-\(label).png"
+    for scene in scenes(qrImageURL: qrImageURL) {
+        for (language, label, appearanceName) in AppLanguage.allCases.flatMap({ language in
+            appearances.map { (language, $0.label, $0.name) }
+        }) {
+            let variant = "\(language.rawValue)-\(label)"
+            let file = "\(scene.name)-\(variant).png"
             let url = outputDirectory.appendingPathComponent(file)
-            guard let size = render(scene, appearanceName: appearanceName, to: url) else {
+            guard let size = render(scene, language: language, appearanceName: appearanceName, to: url) else {
                 failures.append("could not render \(file)")
                 continue
             }
-            rows.append((scene.name, label, size))
-            // Every scene on the same page must measure the same, in both appearances.
+            rows.append((scene.name, variant, size))
             if let seen = sizes[scene.page], seen != size {
                 failures.append(
                     "the \(scene.page) page measures \(Int(size.width))x\(Int(size.height)) pt here "
@@ -176,13 +208,10 @@ func run() -> Int32 {
         }
     }
 
-    // The height of the history page is tuned against the generator page. If they
-    // drift apart, the popover changes size when the header button is toggled.
-    if let generator = sizes["generator"], let history = sizes["history"], generator != history {
-        failures.append(
-            "the generator page is \(Int(generator.height)) pt tall but the history page is "
-            + "\(Int(history.height)) pt, so the popover would resize when they are toggled"
-        )
+    if let generator = sizes["generator"] {
+        for (page, size) in sizes where size != generator {
+            failures.append("the \(page) page measures \(size) but the generator page measures \(generator)")
+        }
     }
 
     print("QuickQR appearance render")
@@ -196,7 +225,7 @@ func run() -> Int32 {
         for failure in failures { print("  FAIL: \(failure)") }
         return 1
     }
-    print("  both pages measure the same, in both appearances")
+    print("  all pages measure the same in both languages and appearances")
     return 0
 }
 

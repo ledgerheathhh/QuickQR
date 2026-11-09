@@ -1,6 +1,6 @@
 # QuickQR
 
-A native macOS menu bar QR code generator, built with SwiftUI, AppKit, and the system Core Image, with no third-party dependencies.
+A native macOS menu bar app for generating and reading QR codes with SwiftUI, AppKit, Core Image, and Vision.
 
 ## Usage
 
@@ -10,9 +10,13 @@ A native macOS menu bar QR code generator, built with SwiftUI, AppKit, and the s
 4. Click the history button in the header to reopen any of the latest 20 generated items, search their text or links, or delete records you no longer need. Search ignores letter case; clear the search to show all items again. History timestamps show a fixed date and time to the minute. A deleted item can be restored using "Undo" for five seconds; clearing all history requires confirmation. Copying or saving successfully records the exported content immediately.
 5. Click outside the popover to dismiss it; the content is kept until you quit the app. Right-click the menu bar icon to quit.
 
-The app shows no Dock icon. All content is generated locally: it does not connect to the network, and its 20-item history stays in the current macOS user's local preferences. It never reads the clipboard on its own; it reads the clipboard only when you click Paste or use the system paste shortcut. Input preserves original line breaks and leading/trailing spaces, and blank content produces no QR code.
+To read a QR code, open **Scan** and click **Choose Image**. The imported image and decoded text appear together. Click **Copy Text** to copy the full result. If the image contains multiple QR codes, crop it to the one you want to read.
 
-The Paste button replaces the whole input and is labeled "Paste and Replace" when text is present; ⌘V inserts at the cursor or replaces the selection. Clearing the input and replacing it with the button can both be undone with ⌘Z. The byte counter warns near the limit and reports the excess when the input is too long.
+QuickQR starts in English. Use **More Options → Language** to switch between English and Simplified Chinese. QuickQR remembers your choice.
+
+The app shows no Dock icon. Generation and recognition run offline, and the 20-item generation history stays in the current macOS user's local preferences. The app reads the clipboard only when you click Paste or use the system paste shortcut. Input preserves original line breaks and leading/trailing spaces, and blank content produces no QR code.
+
+The Paste button replaces the whole input and is labeled "Paste & Replace" when text is present. ⌘V inserts at the cursor or replaces the selection. Clearing the input and replacing it with the button can both be undone with ⌘Z. The byte counter warns near the limit and reports the excess when the input is too long.
 
 Keyboard shortcuts are available while the popover is open:
 
@@ -68,7 +72,7 @@ QUICKQR_RUN_VISION_TESTS=1 bash test.sh
 
 Builds and graphics integration tests are kept separate, so that graphics services in a restricted execution environment cannot block app packaging.
 
-`bash render-appearance.sh` renders the popover's thirteen states in both system appearances into `dist/appearance/`, without launching the app and without needing screen-recording permission. It compiles a copy of the sources with the app's `@main` entry point removed, so the images come from the real views rather than a reimplementation of them. It also fails if the generator and history pages stop reporting the same height — the property that keeps the popover from resizing when the header button is toggled:
+`bash render-appearance.sh` renders the popover in both languages and system appearances into `dist/appearance/`, without launching the app or needing screen-recording permission. It compiles a copy of the sources with the app's `@main` entry point removed, so the images come from the real views. It checks that all three pages report the same height:
 
 ```sh
 bash render-appearance.sh [output-directory]
@@ -76,10 +80,10 @@ bash render-appearance.sh [output-directory]
 
 ## Files
 
-- `Sources/App.swift`: menu bar, popover, and history interface.
-- `Sources/QRModel.swift`: generation/export state, clipboard, file saving, feedback, and enlarged preview.
+- `Sources/App.swift`: menu bar and the generation, recognition, and history pages.
+- `Sources/QRModel.swift`: generation and recognition state, clipboard, file panels, feedback, and enlarged preview.
 - `Sources/History.swift`: local, deduplicated 20-item history storage.
-- `Sources/QRCode.swift`: QR code generation, quiet zone, and PNG encoding.
+- `Sources/QRCode.swift`: QR code generation, PNG encoding, and image recognition.
 - `QuickQR.xcodeproj`: macOS app project that can be run directly in Xcode.
 - `Tests/QRCodeTests.swift`: uses XCTest to precisely verify input boundaries, and provides Apple Vision read-back tests that can be explicitly enabled.
 - `Resources/AppIcon.icns`: the fixed app icon shared by the Xcode and script builds.
