@@ -175,6 +175,96 @@ final class QRModelTests: XCTestCase {
     }
 
     @MainActor
+    func testPasteImageToDecodeHandlesMissingAndPresentClipboardImages() async throws {
+        let suite = "QuickQRModelTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let sample = try Self.result(for: "sample")
+        let model = QRModel(
+            history: QRHistoryStore(defaults: defaults),
+            languageDefaults: defaults,
+            decodeFile: { url in
+                QRCode.Decoded(text: "file:\(url.lastPathComponent)", preview: sample.cgImage)
+            },
+            decodeData: { data in
+                if data == Data("bad".utf8) { throw QRCode.DecodeFailure.noCode }
+                return QRCode.Decoded(text: "data:\(data.count)", preview: sample.cgImage)
+            }
+        )
+
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+
+        model.pasteImageToDecode(from: board)
+        XCTAssertEqual(model.notice?.kind, .warning)
+        XCTAssertEqual(model.notice?.message, "No image on the clipboard")
+        guard case .idle = model.decoding else { return XCTFail("Expected idle state") }
+
+        board.clearContents()
+        board.setString("plain text", forType: .string)
+        model.pasteImageToDecode(from: board)
+        XCTAssertEqual(model.notice?.kind, .warning)
+        XCTAssertEqual(model.notice?.message, "No image on the clipboard")
+
+        board.clearContents()
+        let pngData = Data([0x89, 0x50, 0x4E, 0x47])
+        board.setData(pngData, forType: .png)
+        model.pasteImageToDecode(from: board)
+        try await waitForDecoding(model)
+        XCTAssertNil(model.notice)
+        guard case let .success(decodedData) = model.decoding else {
+            return XCTFail("Expected decoded data")
+        }
+        XCTAssertEqual(decodedData.text, "data:4")
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let textURL = dir.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: textURL)
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([textURL as NSURL]))
+        board.setData(Data("icon".utf8), forType: .tiff)
+        model.pasteImageToDecode(from: board)
+        XCTAssertEqual(model.notice?.kind, .warning)
+        XCTAssertEqual(model.notice?.message, "No image on the clipboard")
+        guard case let .success(preserved) = model.decoding, preserved.text == "data:4" else {
+            return XCTFail("Expected previous decoded result to remain when clipboard has no image")
+        }
+
+        let imageURL = dir.appendingPathComponent("copied.png")
+        try pngData.write(to: imageURL)
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([imageURL as NSURL]))
+        model.pasteImageToDecode(from: board)
+        try await waitForDecoding(model)
+        guard case let .success(decodedFile) = model.decoding else {
+            return XCTFail("Expected decoded file")
+        }
+        XCTAssertEqual(decodedFile.text, "file:copied.png")
+
+        board.clearContents()
+        board.setData(Data("bad".utf8), forType: .png)
+        model.pasteImageToDecode(from: board)
+        try await waitForDecoding(model)
+        guard case let .failure(message) = model.decoding else {
+            return XCTFail("Expected failure")
+        }
+        XCTAssertEqual(message, QRCode.DecodeFailure.noCode.localizedDescription)
+    }
+
+    @MainActor
+    private func waitForDecoding(_ model: QRModel) async throws {
+        for _ in 0..<100 {
+            if !model.isDecoding { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("Decoding did not finish")
+    }
+
+    @MainActor
     private func waitForResult(_ model: QRModel) async throws {
         for _ in 0..<100 {
             if !model.isGenerating { return }

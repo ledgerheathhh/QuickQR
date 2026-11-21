@@ -3,7 +3,7 @@
 "Choose Another" = "更换图片";
 "Choose Image" = "选择图片";
 "Choose a QR Code Image" = "选择二维码图片";
-"Choose an image with a QR code" = "选择一张二维码图片以读取文字";
+"Choose or paste an image with a QR code" = "选择或粘贴二维码图片以读取文字";
 "Clear" = "清空";
 "Clear Text" = "清空内容";
 "Clear all history?" = "清空所有历史记录？";
@@ -46,13 +46,16 @@
 "No QR code found. Try a clearer image." = "未找到二维码，请选择更清晰的图片";
 "No history yet" = "还没有历史记录";
 "No matches" = "没有匹配的历史记录";
+"No image on the clipboard" = "剪贴板中没有可用的图片";
 "No text on the clipboard" = "剪贴板中没有可用的文字";
 "Open QuickQR" = "打开 QuickQR";
 "Over limit by %lld B" = "超出 %lld 字节";
 "Page" = "页面";
 "Paste" = "粘贴";
 "Paste & Replace" = "粘贴并替换";
+"Paste Image" = "粘贴图片";
 "Paste a link or type something to share…" = "粘贴链接，或写下想分享的内容…";
+"Paste an image from the clipboard (⌘V)" = "粘贴剪贴板图片 (⌘V)";
 "Paste text from the clipboard" = "粘贴剪贴板文字";
 "QR Code Preview" = "二维码预览";
 "QR Code.png" = "二维码.png";

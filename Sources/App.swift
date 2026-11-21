@@ -233,6 +233,8 @@ private struct DecoderView: View {
     @ObservedObject var model: QRModel
     @Environment(\.colorScheme) private var colorScheme
 
+    private var brand: Color { brandColor(colorScheme) }
+
     private var decoded: QRCode.Decoded? {
         if case let .success(result) = model.decoding { return result }
         return nil
@@ -242,7 +244,20 @@ private struct DecoderView: View {
         let language = model.language
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(language.text("Source Image")).font(.system(size: 12, weight: .medium))
+                HStack {
+                    Text(language.text("Source Image")).font(.system(size: 12, weight: .medium))
+                    Spacer()
+                    Button(action: model.pasteImageToDecode) {
+                        Label(language.text("Paste Image"), systemImage: "doc.on.clipboard")
+                            .frame(height: 24)
+                    }
+                    .buttonStyle(InteractionButtonStyle())
+                    .foregroundStyle(brand)
+                    .font(.system(size: 11, weight: .medium))
+                    .disabled(model.isDecoding)
+                    .help(language.text("Paste an image from the clipboard (⌘V)"))
+                    .keyboardShortcut("v", modifiers: .command)
+                }
                 ZStack {
                     RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.04))
                     switch model.decoding {
@@ -252,8 +267,10 @@ private struct DecoderView: View {
                                 .font(.system(size: 37, weight: .light))
                                 .foregroundStyle(brandGlyphColor(colorScheme))
                                 .accessibilityHidden(true)
-                            Text(language.text("Choose an image with a QR code"))
+                            Text(language.text("Choose or paste an image with a QR code"))
                                 .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
                         }
                     case .reading:
                         ProgressView(language.text("Scanning…"))

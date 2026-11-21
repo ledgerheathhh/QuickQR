@@ -47,6 +47,11 @@ enum QRCode {
         let preview: CGImage
     }
 
+    enum ClipboardImage: Equatable {
+        case file(URL)
+        case data(Data)
+    }
+
     static func generate(_ text: String) throws -> Result {
         let data = try validate(text)
         guard let filter = CIFilter(name: "CIQRCodeGenerator") else { throw Failure.generation }
@@ -85,8 +90,55 @@ enum QRCode {
     }
 
     static func decodeImage(at url: URL) throws -> Decoded {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            throw DecodeFailure.unreadableImage
+        }
+        return try decodeImage(from: source)
+    }
+
+    static func decodeImage(data: Data) throws -> Decoded {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            throw DecodeFailure.unreadableImage
+        }
+        return try decodeImage(from: source)
+    }
+
+    static func clipboardImage(from board: NSPasteboard) -> ClipboardImage? {
+        let fileURLs = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        if let imageURL = fileURLs.first(where: isImageFileURL) {
+            return .file(imageURL)
+        }
+        if !fileURLs.isEmpty {
+            return nil
+        }
+        if let png = board.data(forType: .png), !png.isEmpty {
+            return .data(png)
+        }
+        for type in board.types ?? [] where type != .tiff {
+            if UTType(type.rawValue)?.conforms(to: .image) == true,
+               let data = board.data(forType: type), !data.isEmpty {
+                return .data(data)
+            }
+        }
+        if let tiff = board.data(forType: .tiff), !tiff.isEmpty {
+            return .data(tiff)
+        }
+        if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation, !tiff.isEmpty {
+            return .data(tiff)
+        }
+        return nil
+    }
+
+    private static func isImageFileURL(_ url: URL) -> Bool {
+        let resolved = url.resolvingSymlinksInPath()
+        if let type = try? resolved.resourceValues(forKeys: [.contentTypeKey]).contentType {
+            return type.conforms(to: .image)
+        }
+        return UTType(filenameExtension: resolved.pathExtension)?.conforms(to: .image) == true
+    }
+
+    private static func decodeImage(from source: CGImageSource) throws -> Decoded {
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw DecodeFailure.unreadableImage
         }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]

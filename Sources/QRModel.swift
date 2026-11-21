@@ -51,16 +51,22 @@ final class QRModel: ObservableObject {
     private var previewWindow: NSWindowController?
     private var isChoosingImage = false
     private let generateCode: @Sendable (String) throws -> QRCode.Result
+    private let decodeFile: @Sendable (URL) throws -> QRCode.Decoded
+    private let decodeData: @Sendable (Data) throws -> QRCode.Decoded
 
     init(
         history: QRHistoryStore? = nil,
         languageDefaults: UserDefaults = .standard,
-        generateCode: @escaping @Sendable (String) throws -> QRCode.Result = { try QRCode.generate($0) }
+        generateCode: @escaping @Sendable (String) throws -> QRCode.Result = { try QRCode.generate($0) },
+        decodeFile: @escaping @Sendable (URL) throws -> QRCode.Decoded = { try QRCode.decodeImage(at: $0) },
+        decodeData: @escaping @Sendable (Data) throws -> QRCode.Decoded = { try QRCode.decodeImage(data: $0) }
     ) {
         self.history = history ?? QRHistoryStore()
         self.languageDefaults = languageDefaults
         language = languageDefaults.string(forKey: "quickQRLanguage").flatMap(AppLanguage.init(rawValue:)) ?? .english
         self.generateCode = generateCode
+        self.decodeFile = decodeFile
+        self.decodeData = decodeData
     }
 
     var canExport: Bool { result != nil && resultText == text && !isGenerating }
@@ -193,13 +199,37 @@ final class QRModel: ObservableObject {
     }
 
     func decodeImage(at url: URL) {
+        let decodeFile = self.decodeFile
+        performDecode { try decodeFile(url) }
+    }
+
+    func pasteImageToDecode() {
+        pasteImageToDecode(from: .general)
+    }
+
+    func pasteImageToDecode(from board: NSPasteboard) {
+        guard !isDecoding else { return }
+        guard let image = QRCode.clipboardImage(from: board) else {
+            showNotice("No image on the clipboard", kind: .warning)
+            return
+        }
+        switch image {
+        case .file(let url):
+            decodeImage(at: url)
+        case .data(let data):
+            let decodeData = self.decodeData
+            performDecode { try decodeData(data) }
+        }
+    }
+
+    private func performDecode(_ decode: @escaping @Sendable () throws -> QRCode.Decoded) {
         guard !isDecoding else { return }
         clearNotice()
         decoding = .reading
         Task { [weak self] in
             do {
                 let decoded = try await Task.detached(priority: .userInitiated) {
-                    try QRCode.decodeImage(at: url)
+                    try decode()
                 }.value
                 self?.decoding = .success(decoded)
             } catch {

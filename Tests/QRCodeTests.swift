@@ -35,6 +35,57 @@ final class QRCodeVisionIntegrationTests: XCTestCase {
         XCTAssertThrowsError(try QRCode.decodeImage(at: url)) { error in
             XCTAssertEqual(error as? QRCode.DecodeFailure, .unreadableImage)
         }
+        XCTAssertThrowsError(try QRCode.decodeImage(data: Data("not an image".utf8))) { error in
+            XCTAssertEqual(error as? QRCode.DecodeFailure, .unreadableImage)
+        }
+    }
+
+    func testClipboardImageExtraction() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+
+        XCTAssertNil(QRCode.clipboardImage(from: board))
+
+        board.clearContents()
+        board.setString("https://example.com", forType: .string)
+        XCTAssertNil(QRCode.clipboardImage(from: board))
+
+        let pngData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let tiffData = Data([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00])
+        let jpegData = Data([0xFF, 0xD8, 0xFF, 0xE0])
+
+        board.clearContents()
+        let item = NSPasteboardItem()
+        item.setData(tiffData, forType: .tiff)
+        item.setData(pngData, forType: .png)
+        XCTAssertTrue(board.writeObjects([item]))
+        XCTAssertEqual(QRCode.clipboardImage(from: board), .data(pngData))
+
+        board.clearContents()
+        board.setData(jpegData, forType: NSPasteboard.PasteboardType("public.jpeg"))
+        XCTAssertEqual(QRCode.clipboardImage(from: board), .data(jpegData))
+
+        board.clearContents()
+        board.setData(tiffData, forType: .tiff)
+        XCTAssertEqual(QRCode.clipboardImage(from: board), .data(tiffData))
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let imageURL = dir.appendingPathComponent("qr.png")
+        try pngData.write(to: imageURL)
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([imageURL as NSURL]))
+        board.setData(tiffData, forType: .tiff)
+        XCTAssertEqual(QRCode.clipboardImage(from: board), .file(imageURL))
+
+        let textURL = dir.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: textURL)
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([textURL as NSURL]))
+        board.setData(tiffData, forType: .tiff)
+        XCTAssertNil(QRCode.clipboardImage(from: board))
     }
 
     func testRoundTripSamples() throws {
@@ -57,6 +108,8 @@ final class QRCodeVisionIntegrationTests: XCTestCase {
             try result.png.write(to: url)
             let decoded = try QRCode.decodeImage(at: url)
             XCTAssertEqual(decoded.text, text, "Round-trip failed for sample \(index)")
+            let decodedData = try QRCode.decodeImage(data: result.png)
+            XCTAssertEqual(decodedData.text, text, "Data round-trip failed for sample \(index)")
             XCTAssertEqual(decoded.preview.width, decoded.preview.height)
             XCTAssertLessThanOrEqual(decoded.preview.width, 720)
             guard NSBitmapImageRep(data: result.png)?.pixelsWide == result.cgImage.width else {
