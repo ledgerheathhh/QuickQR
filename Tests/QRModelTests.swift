@@ -3,6 +3,20 @@ import XCTest
 
 final class QRModelTests: XCTestCase {
     @MainActor
+    func testEquivalentUnicodeReplacementRevalidatesUTF8Limit() async throws {
+        let (model, defaults, suite) = makeModel()
+        defer { model.clear(); defaults.removePersistentDomain(forName: suite) }
+        let prefix = String(repeating: "a", count: QRCode.maximumBytes - 2)
+        model.text = prefix + "é"
+        try await waitForResult(model)
+        XCTAssertTrue(model.canExport)
+
+        model.text = prefix + "e\u{301}"
+        XCTAssertFalse(model.canExport)
+        XCTAssertEqual(model.error, QRCode.Failure.tooLong.localizedDescription)
+    }
+
+    @MainActor
     func testLanguageDefaultsToEnglishAndRemembersSelection() {
         let suite = "quickqr.language-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

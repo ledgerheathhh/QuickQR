@@ -34,8 +34,8 @@ struct TextInput: NSViewRepresentable {
         // happens on every SwiftUI update, including the one that publishes a freshly
         // generated code. An external change to the binding still goes through, but
         // uncommitted composition is left alone.
-        let isExternalChange = text != context.coordinator.lastReported
-        if textView.string != text, !textView.hasMarkedText() || isExternalChange {
+        let isExternalChange = !text.hasSameUTF8(as: context.coordinator.lastReported)
+        if !textView.string.hasSameUTF8(as: text), !textView.hasMarkedText() || isExternalChange {
             context.coordinator.appliesExternalChange = true
             textView.breakUndoCoalescing()
             textView.insertText(text, replacementRange: NSRange(location: 0, length: (textView.string as NSString).length))
@@ -70,8 +70,8 @@ struct TextInput: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             lastReported = textView.string
-            if !appliesExternalChange, text.wrappedValue != textView.string {
-                text.wrappedValue = textView.string
+            if !appliesExternalChange, !text.wrappedValue.hasSameUTF8(as: lastReported) {
+                text.wrappedValue = lastReported
             }
             textView.needsDisplay = true
         }

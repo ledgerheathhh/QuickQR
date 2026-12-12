@@ -54,7 +54,7 @@ final class QRHistoryStore: ObservableObject {
     func record(_ text: String, at date: Date = Date()) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let entry: QRHistoryEntry
-        if let index = entries.firstIndex(where: { $0.text == text }) {
+        if let index = entries.firstIndex(where: { $0.text.hasSameUTF8(as: text) }) {
             entry = QRHistoryEntry(id: entries[index].id, text: text, createdAt: date)
             entries.remove(at: index)
         } else {
@@ -76,7 +76,7 @@ final class QRHistoryStore: ObservableObject {
     func undoRemoval() {
         guard let entry = recentlyRemoved else { return }
         recentlyRemoved = nil
-        guard !entries.contains(where: { $0.text == entry.text }) else { return }
+        guard !entries.contains(where: { $0.text.hasSameUTF8(as: entry.text) }) else { return }
         let index = entries.firstIndex { $0.createdAt < entry.createdAt } ?? entries.endIndex
         entries.insert(entry, at: index)
         if entries.count > limit { entries.removeLast(entries.count - limit) }

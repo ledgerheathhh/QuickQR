@@ -4,11 +4,11 @@ import XCTest
 final class QRCodeValidationTests: XCTestCase {
     func testAcceptsBoundaryLength() throws {
         let input = String(repeating: "a", count: QRCode.maximumBytes)
-        XCTAssertEqual(try QRCode.validate(input).count, QRCode.maximumBytes)
+        XCTAssertNoThrow(try QRCode.validate(input))
     }
 
     func testRejectsEmptyInput() {
-        for input in ["", " \n\t"] {
+        for input in ["", " \n\t", String(repeating: "　", count: 1_000)] {
             XCTAssertThrowsError(try QRCode.validate(input)) { error in
                 XCTAssertEqual(error as? QRCode.Failure, .empty)
             }
@@ -105,6 +105,7 @@ final class QRCodeVisionIntegrationTests: XCTestCase {
         ]
         for (index, text) in samples.enumerated() {
             let result = try QRCode.generate(text)
+            XCTAssertEqual(result.cgImage.bitsPerPixel, 8)
             try result.png.write(to: url)
             let decoded = try QRCode.decodeImage(at: url)
             XCTAssertEqual(decoded.text, text, "Round-trip failed for sample \(index)")
@@ -119,6 +120,26 @@ final class QRCodeVisionIntegrationTests: XCTestCase {
         }
     }
 
+    func testLargeImageWithDenseCode() throws {
+        guard ProcessInfo.processInfo.environment["QUICKQR_RUN_VISION_TESTS"] == "1" else {
+            throw XCTSkip("Set QUICKQR_RUN_VISION_TESTS=1 to run Core Image and Vision integration checks")
+        }
+        let text = String(repeating: "a", count: QRCode.maximumBytes)
+        let canvas = try XCTUnwrap(CGContext(
+            data: nil, width: 4096, height: 3072, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        canvas.setFillColor(gray: 1, alpha: 1)
+        canvas.fill(CGRect(x: 0, y: 0, width: 4096, height: 3072))
+        canvas.interpolationQuality = .none
+        canvas.draw(try QRCode.generate(text).cgImage, in: CGRect(x: 768, y: 256, width: 2560, height: 2560))
+        let image = try XCTUnwrap(canvas.makeImage())
+        let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:]))
+        let decoded = try QRCode.decodeImage(data: data)
+        XCTAssertEqual(decoded.text, text)
+        XCTAssertLessThanOrEqual(decoded.preview.width, 720)
+    }
+
     func testRejectsImagesWithoutExactlyOneQRCode() throws {
         guard ProcessInfo.processInfo.environment["QUICKQR_RUN_VISION_TESTS"] == "1" else {
             throw XCTSkip("Set QUICKQR_RUN_VISION_TESTS=1 to run Core Image and Vision integration checks")
@@ -126,9 +147,10 @@ final class QRCodeVisionIntegrationTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: url) }
         let canvas = try XCTUnwrap(CGContext(
-            data: nil, width: 640, height: 320, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: 2560, height: 1280, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         ))
+        canvas.scaleBy(x: 4, y: 4)
         canvas.setFillColor(gray: 1, alpha: 1)
         canvas.fill(CGRect(x: 0, y: 0, width: 640, height: 320))
         func writeImage() throws {

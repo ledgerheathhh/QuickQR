@@ -4,6 +4,13 @@ import ImageIO
 import UniformTypeIdentifiers
 import Vision
 
+extension String {
+    // Canonically equivalent strings can encode different QR payloads.
+    func hasSameUTF8(as other: String) -> Bool {
+        utf8.elementsEqual(other.utf8)
+    }
+}
+
 enum QRCode {
     static let maximumBytes = 2_000
     private static let context = CIContext(options: [.useSoftwareRenderer: true])
@@ -53,9 +60,9 @@ enum QRCode {
     }
 
     static func generate(_ text: String) throws -> Result {
-        let data = try validate(text)
+        try validate(text)
         guard let filter = CIFilter(name: "CIQRCodeGenerator") else { throw Failure.generation }
-        filter.setValue(data, forKey: "inputMessage")
+        filter.setValue(Data(text.utf8), forKey: "inputMessage")
         filter.setValue("M", forKey: "inputCorrectionLevel")
         guard let code = filter.outputImage else { throw Failure.generation }
 
@@ -65,7 +72,9 @@ enum QRCode {
         let scale = max(4, floor(1024 / bounds.width))
         let output = code.composited(over: white)
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let cgImage = context.createCGImage(output, from: output.extent) else {
+        guard let cgImage = context.createCGImage(
+            output, from: output.extent, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()
+        ) else {
             throw Failure.generation
         }
         let png = NSMutableData()
@@ -75,18 +84,19 @@ enum QRCode {
             1,
             nil
         ) else { throw Failure.generation }
-        CGImageDestinationAddImage(destination, cgImage, nil)
+        // Integer scaling repeats rows, so the PNG Up filter encodes most rows as zeros.
+        CGImageDestinationAddImage(destination, cgImage, [
+            kCGImagePropertyPNGDictionary: [kCGImagePropertyPNGCompressionFilter: IMAGEIO_PNG_FILTER_UP]
+        ] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw Failure.generation }
         return Result(cgImage: cgImage, png: png as Data)
     }
 
-    static func validate(_ text: String) throws -> Data {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    static func validate(_ text: String) throws {
+        guard text.unicodeScalars.contains(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }) else {
             throw Failure.empty
         }
-        let data = Data(text.utf8)
-        guard data.count <= maximumBytes else { throw Failure.tooLong }
-        return data
+        guard text.utf8.count <= maximumBytes else { throw Failure.tooLong }
     }
 
     static func decodeImage(at url: URL) throws -> Decoded {
@@ -138,16 +148,16 @@ enum QRCode {
     }
 
     private static func decodeImage(from source: CGImageSource) throws -> Decoded {
-        guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw DecodeFailure.unreadableImage
-        }
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let orientation = (properties?[kCGImagePropertyOrientation] as? UInt32)
-            .flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+        // Bound the image passed to Vision and apply EXIF orientation only once.
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2_048
+        ] as CFDictionary) else { throw DecodeFailure.unreadableImage }
         let request = VNDetectBarcodesRequest()
         request.symbologies = [.qr]
         do {
-            try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+            try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
         } catch {
             throw DecodeFailure.recognition
         }

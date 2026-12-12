@@ -2,6 +2,20 @@ import XCTest
 
 final class HistoryTests: XCTestCase {
     @MainActor
+    func testDistinctUTF8PayloadsSurviveUndoAndReload() throws {
+        let (defaults, suiteName) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = QRHistoryStore(defaults: defaults)
+        store.record("é")
+        let first = try XCTUnwrap(store.entries.first)
+        store.record("e\u{301}")
+        store.remove(first)
+        store.undoRemoval()
+        let restored = QRHistoryStore(defaults: defaults)
+        XCTAssertEqual(restored.entries.map { Data($0.text.utf8) }, [Data("e\u{301}".utf8), Data("é".utf8)])
+    }
+
+    @MainActor
     func testRecordsUniqueRecentEntriesAndPersistsThem() throws {
         let (defaults, suiteName) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }

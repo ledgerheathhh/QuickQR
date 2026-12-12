@@ -10,7 +10,7 @@ A native macOS menu bar app for generating and reading QR codes with SwiftUI, Ap
 4. Click the history button in the header to reopen any of the latest 20 generated items, search their text or links, or delete records you no longer need. Search ignores letter case; clear the search to show all items again. History timestamps show a fixed date and time to the minute. A deleted item can be restored using "Undo" for five seconds; clearing all history requires confirmation. Copying or saving successfully records the exported content immediately.
 5. Click outside the popover to dismiss it; the content is kept until you quit the app. Right-click the menu bar icon to quit.
 
-To read a QR code, open **Scan** and click **Choose Image**. The imported image and decoded text appear together. Click **Copy Text** to copy the full result. If the image contains multiple QR codes, crop it to the one you want to read.
+To read a QR code, open **Scan** and click **Choose Image**. The imported image and decoded text appear together. Click **Copy Text** to copy the full result. QuickQR scales images to a maximum of 2,048 pixels on the longest side for recognition. If the code is small within a large image or the image contains multiple codes, crop it to the one you want to read.
 
 QuickQR starts in English. Use **More Options → Language** to switch between English and Simplified Chinese. QuickQR remembers your choice.
 
@@ -56,7 +56,7 @@ After installing Apple Command Line Tools or Xcode, run the following in the sou
 bash build.sh
 ```
 
-The build script compiles arm64 and x86_64 separately, then uses `lipo` to merge them into `dist/QuickQR.app`, copies the fixed app icon, and signs it. You can pass in an output directory:
+The build script compiles arm64 and x86_64 separately, then uses `lipo` to merge them into `dist/QuickQR.app`, copies the fixed app icon, and signs it. Keep the matching `QuickQR-arm64.dSYM` and `QuickQR-x86_64.dSYM` from each release for crash symbolication. Distribute only the app. You can pass in an output directory:
 
 ```sh
 bash build.sh /path/to/output

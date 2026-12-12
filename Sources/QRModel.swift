@@ -19,7 +19,7 @@ final class QRModel: ObservableObject {
     }
 
     @Published var text = "" {
-        didSet { if text != oldValue { generate() } }
+        didSet { if !text.hasSameUTF8(as: oldValue) { generate() } }
     }
     @Published var inputFocusRequest = 0
     @Published private(set) var result: QRCode.Result?
@@ -69,7 +69,7 @@ final class QRModel: ObservableObject {
         self.decodeData = decodeData
     }
 
-    var canExport: Bool { result != nil && resultText == text && !isGenerating }
+    var canExport: Bool { result != nil && resultText?.hasSameUTF8(as: text) == true && !isGenerating }
     var isDecoding: Bool {
         if case .reading = decoding { return true }
         return false
@@ -82,7 +82,7 @@ final class QRModel: ObservableObject {
         shouldRecordAutomatically = false
         let input = text
         do {
-            _ = try QRCode.validate(input)
+            try QRCode.validate(input)
         } catch {
             result = nil
             resultText = nil
@@ -102,20 +102,20 @@ final class QRModel: ObservableObject {
                     try generateCode(input)
                 }.value
                 try Task.checkCancellation()
-                guard let self, self.text == input else { return }
+                guard let self, self.text.hasSameUTF8(as: input) else { return }
                 self.resultText = input
                 self.result = generated
                 self.isGenerating = false
                 // Avoid persisting every intermediate value during typing.
                 try await Task.sleep(nanoseconds: 1_000_000_000)
                 try Task.checkCancellation()
-                guard self.text == input, self.shouldRecordAutomatically else { return }
+                guard self.text.hasSameUTF8(as: input), self.shouldRecordAutomatically else { return }
                 self.shouldRecordAutomatically = false
                 self.history.record(input)
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled, let self, self.text == input else { return }
+                guard !Task.isCancelled, let self, self.text.hasSameUTF8(as: input) else { return }
                 self.result = nil
                 self.resultText = nil
                 self.isGenerating = false
@@ -252,7 +252,7 @@ final class QRModel: ObservableObject {
     func write(_ png: Data, text: String, to url: URL) {
         do {
             try png.write(to: url, options: .atomic)
-            if self.text == text { shouldRecordAutomatically = false }
+            if self.text.hasSameUTF8(as: text) { shouldRecordAutomatically = false }
             history.record(text)
             showNotice("QR code saved", kind: .success)
         } catch {
@@ -262,7 +262,7 @@ final class QRModel: ObservableObject {
 
     func removeHistory(_ entry: QRHistoryEntry) {
         // Explicit removal wins over this input's pending automatic record.
-        if entry.text == text { shouldRecordAutomatically = false }
+        if entry.text.hasSameUTF8(as: text) { shouldRecordAutomatically = false }
         clearNotice()
         history.remove(entry)
         showNotice("Item deleted", kind: .success, offersUndo: true)

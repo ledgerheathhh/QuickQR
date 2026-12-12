@@ -4,6 +4,19 @@ import XCTest
 
 final class TextInputTests: XCTestCase {
     @MainActor
+    func testEquivalentUnicodeReplacementsSyncExactBytes() throws {
+        let (_, host, model, textView) = try makeInput()
+        model.text = "é"
+        refresh(host)
+        model.text = "e\u{301}"
+        model.focusRequest += 1
+        refresh(host)
+        XCTAssertEqual(Data(textView.string.utf8), Data(model.text.utf8))
+        textView.insertText("é", replacementRange: NSRange(location: 0, length: textView.string.utf16.count))
+        XCTAssertEqual(Data(model.text.utf8), Data("é".utf8))
+    }
+
+    @MainActor
     func testPlaceholderMatchesEnteredText() throws {
         _ = NSApplication.shared
         for width in [324.0, 180.0] {
